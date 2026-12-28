@@ -148,6 +148,10 @@ repeated rows of 17 cells: one row fewer than the general one, but wider.
 
 ## One fixed row
 
+The calculations below use the table's placement rule with arbitrarily late first-row wake-ups. In
+actual HTML a positive rowspan is capped at 65,534. A zero can last forever within its row group, but
+it can't tell a column to wake at an arbitrary later date.
+
 The multipliers' repeated row gets longer with the width. This one doesn't: with the same three cells in
 every repeated row,
 
@@ -177,9 +181,11 @@ one another, one per bit or pair of bits, and at the end the reader's own cell g
 
 Every answer is right in the specification's algorithm, for all inputs up to 8 bits and up to 4 pairs, and
 Chromium 158 and Safari 27.0.1 place every cell where the specification does in all 256 tables of each kind.
-A search found both stretches; with up to 3 columns waking per row, no row of up to 4 cells has a stretch of
-4 rows or fewer that keeps an unordered pair for *x* = 0 and swaps it for *x* = 1. A row whose cells have
-rowspans 1, 2 and 999 only has none of any length: its state is the last two counts, so a stretch's length
+The search in `fixed_row.py` found both stretches. For up to four cells from 1, 2, 3 and 999, with at most
+three arrivals per row and counts bounded by the row length plus three, it found no switch of four rows
+or fewer on a pair of **exact count histories**. Two histories can have the same future, which is how
+the [four-row parity switch](research/fixed_rows.md#the-counter) below works. A row with only spans
+1, 2 and 999 has no such switch of any length. Its state is the last two counts, so a stretch's length
 alone decides whether it keeps or swaps the pair. The same holds for any number of states: on a set of
 mutually unordered ones, such a stretch is the identity or one fixed reversal, depending on whether its
 length is even or odd ([`research/stretch_groups.py`](research/stretch_groups.py)).
@@ -236,9 +242,40 @@ takes 12 rows in which nothing wakes. One table of 3990 repeated rows and 4564 c
 the product of two 2-bit numbers: all 16 products are right in the specification's algorithm, and Chromium
 158 places every cell of all 16 tables where the specification does.
 
-Other rows work too: of the 90 rows of 999 and two different rowspans from 2 to 7,
-`python research/barrington.py --search` finds A₅ or S₅ on five states in 12, all with 999 first and a cell
-of rowspan 6 or 7.
+### Which three cells work?
+
+The bounded search in [`barrington.py`](research/barrington.py) found A₅ or S₅ on five states in 12 of
+90 rows. **Fourteen support a nonsolvable group.** On `0 4 7` and `0 7 4`, leave one of seven positions
+vacant. One stretch cycles the six labels and another cycles the first three. Together they give all
+720 permutations.
+
+The [exact rule and proof](research/fixed_rows.md) cover every row of up to three cells with idle
+columns allowed. A nonsolvable permutation group occurs precisely for `0 a h` or `0 h a`, where
+*h* ≥ 6 and 2 ≤ *a* ≤ *h* − 2. The zero here is the permanent cell written as 999 in the search.
+[`row_groups.py`](research/row_groups.py) verifies the constructions and checks the other 76 cases.
+Those rows have a TC⁰ upper bound. Whether TC⁰ differs from NC¹ remains open.
+
+### How far can a fixed row go?
+
+With idle columns allowed, `0 2 6` reaches NC¹. The [upper bound](research/fixed_rows.md#why-these-are-upper-bounds)
+shows that no fixed row can go further.
+
+### What if every column has to be covered?
+
+The adder fills every free column on every row. The formula tables can leave some idle. Requiring
+full coverage changes the answer, even though the placement rule stays the same.
+
+| At most this many cells in the repeated row | Power with constant-depth Boolean composition |
+|---|---|
+| 3 | AC⁰ |
+| 4 | ACC⁰ |
+| 5 | NC¹ |
+
+Here a circuit can use a fixed finite list of rows, independent of the input width. With four cells
+[`0 m m+1 0`](research/covered.py) counts ones modulo any fixed *m* ≥ 2 in 2*m* rows per bit plus
+setup and readout. Try `python research/covered.py 3 1011 > counter.html` and look under the arrow.
+With five cells `0 2 6 1 0` recovers the formula construction. The [proof](research/fixed_rows.md#what-if-no-column-can-stay-idle)
+doesn't assume ACC⁰ and NC¹ are different.
 
 ## What I found on the way
 
@@ -303,6 +340,8 @@ python research/multiply.py             # the two-bit special case
 python research/fixed_row.py            # parity and inner product mod 2 with one fixed row of 3 cells
 python research/stretch_groups.py       # which permutations of states stretches can make; --search too
 python research/barrington.py           # every formula, and a 2-bit product, with one fixed row; --search
+python research/row_groups.py           # all 90 three-cell rows and the five-cell construction
+python research/covered.py 3 1011 > counter.html   # modulo 3, with no idle columns
 python tools/picture.py 11 6 4          # docs/example.png
 ```
 
@@ -319,13 +358,8 @@ Pages.
 
 ## Next
 
-- One row for every width: which functions can a fixed repeated row compute? Majority with two cells,
-  parity and inner product mod 2 with three, and with `0 2 6`, every formula: all of NC¹, so tables of
-  polynomial size with one fixed row multiply numbers of every width after all. What's left is the ceiling.
-  An output is the end of one position's chain, which in a table of polynomial size has polynomially many
-  states, so a branching program of polynomial size can follow it, row by row and literal by literal: a
-  fixed row computes no more than L/poly. Whether it gets past NC¹ is open. (This item used to guess that a
-  fixed row computes only AC⁰, then that no fixed row multiplies every width.)
+- Faster counters. Can a four-cell row of maximum span *m* + 1 count modulo *m* in fewer than 2*m*
+  rows per bit with a different encoding? The example stores the residue in one return timer.
 - Computing without a bound: in Rule 110, cells exchange results. Here no position ever sees another's;
   each runs its own count over the first row to its left. I expect identical rows can't compute without a
   bound in that sense, but the question needs a precise statement first.
