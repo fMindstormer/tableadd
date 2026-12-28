@@ -232,10 +232,14 @@ out, and then the row is the same for every *n*:
 <td rowspan="0"></td><td rowspan="2"></td><td rowspan="6"></td>
 ```
 
-The tables in `barrington.py` use 0 for every cell that never ends. Chromium 158 lays all 32 out as the
-specification does. TODO-SAFARI0 Safari's time grows about as the cube of the number of rows, though (8 s
-for 150 rows, 53 s for 300, 235 s for 450, against 2 to 6 s with 999). With 65534 in place of 999, Safari is
-slow in a different way: about 40 times slower than with 999.
+The tables in `barrington.py` use `rowspan="0"` for every cell that never ends. With that setting, Safari
+27.3.1 and headless Chromium 156 placed all 49,368 cells across the 32 formula tables in the columns the
+specification predicts. Every answer was right in both browsers.
+
+Safari took about 26 to 45 minutes per 719-row majority table when the eight inputs ran in parallel.
+In an earlier test on a longer XOR table, Safari 27.2 took 8, 53 and 235 seconds for the first 150, 300
+and 450 rows with a rowspan of 0, against 2 to 6 seconds with 999. On the AND tables, 65534 took about
+40 times as long as 999.
 
 Several outputs fit in one table, one after another. Each formula's cells go after the previous one's reader
 in the first row, and its rows start once the count just right of that reader has drained back to 0, which
@@ -247,8 +251,10 @@ input bits, with a variable taken out of several ANDs wherever that is shorter:
 | two 2-bit numbers, 4 bits | 1250 | 1047 |
 | two 3-bit numbers, 6 bits | 10149 | 8472 |
 
-All 16 and all 64 products are right in the specification's algorithm, and Chromium 158 places every cell of
-all 80 tables where the specification does. TODO-CHROMIUM3
+The specification's algorithm gives the right product for all 16 pairs of two-bit numbers and all 64
+pairs of three-bit numbers. Headless Chromium 156 placed all 2,346,416 cells in the same columns, and
+all 448 output bits read from those columns were right. The check used fixed 10-pixel columns with no
+space between them.
 
 ### Which three cells work?
 
