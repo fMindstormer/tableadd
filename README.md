@@ -204,22 +204,25 @@ Now the third free column sleeps five rows. If one column wakes in every row and
 unordered, and stretches of rows move those five in all 120 possible ways; stretches of 10, 11 and 14 rows
 already generate every one. That group contains A₅, which isn't solvable, and that is what Barrington's
 theorem needs: it turns a formula of depth *d* into at most 4<sup>*d*</sup> instructions, each a pair of
-equally long stretches, one for *x* = 0 and one for *x* = 1, that does a 3-cycle of the five states or
-nothing. Constant stretches go between them. [`research/barrington.py`](research/barrington.py) compiles
-formulas this way and lays every table out with the specification's algorithm:
+equally long stretches, one for *x* = 0 and one for *x* = 1, that moves the five states by a fixed
+permutation or not at all. XOR comes cheap: if the permutation is its own inverse, the instructions for the
+two sides, one after the other, move the states exactly when one side holds. Barrington puts constant
+stretches between the instructions; here a shortest path over the 120 permutations picks each instruction's
+pair so that none is needed, and every instruction takes 15 to 30 rows.
+[`research/barrington.py`](research/barrington.py) compiles formulas this way and lays every table out with
+the specification's algorithm:
 
 | Formula | Columns | Repeated rows |
 |---|---|---|
-| *x*₀ AND *x*₁ | 183 | 147 |
-| *x*₀ XOR *x*₁ | 736 | 662 |
-| (*x*₀ AND *x*₁) OR (*x*₂ AND NOT *x*₃) | 736 | 662 |
-| majority of three bits | 1818 | 1628 |
+| *x*₀ AND *x*₁ | 108 | 82 |
+| *x*₀ XOR *x*₁ | 73 | 55 |
+| (*x*₀ AND *x*₁) OR (*x*₂ AND NOT *x*₃) | 409 | 335 |
+| majority of three bits | 890 | 719 |
 
 Every answer is right for every input, and Chromium 158 and Safari 27.2 place every cell where the
-specification does in all 24 tables with fewer than 999 rows. A formula of depth *d* takes at most
-77 · 4<sup>*d*</sup> + 6 repeated rows and about as many columns. A depth of O(log *n*) therefore gives
-tables of size polynomial in *n*, and that covers every function in NC¹, every bit of the product of two
-*n*-bit numbers among them. For any interesting *n* the tables are far too big to lay out, though.
+specification does in all 32 tables. A formula of depth *d* takes at most 83 · 4<sup>*d*</sup> + 59
+repeated rows and about as many columns. A depth of O(log *n*) therefore gives tables of size polynomial in
+*n*, and that covers every function in NC¹, every bit of the product of two *n*-bit numbers among them.
 
 The 999 has to outlast the table, and HTML caps rowspans at 65534. But in a page with `<!doctype html>`,
 `rowspan="0"` makes a cell grow to the end of its row group, so the first cell can be a 999 that never runs
@@ -230,17 +233,22 @@ out, and then the row is the same for every *n*:
 ```
 
 The tables in `barrington.py` use 0 for every cell that never ends. Chromium 158 lays all 32 out as the
-specification does. So does Safari 27.2 on the four AND tables and on the first 150, 300 and 450 rows of
-an XOR one, but its time grows about as the cube of the number of rows (8 s for 150 rows, 53 s for 300, 235 s
-for 450, against 2 to 6 s with 999), and it didn't get through the four full XOR tables in an hour and a
-half. With 65534 in place of 999, Safari is slow in a different way: right on the AND tables, but about 40
-times slower than with 999.
+specification does. TODO-SAFARI0 Safari's time grows about as the cube of the number of rows, though (8 s
+for 150 rows, 53 s for 300, 235 s for 450, against 2 to 6 s with 999). With 65534 in place of 999, Safari is
+slow in a different way: about 40 times slower than with 999.
 
 Several outputs fit in one table, one after another. Each formula's cells go after the previous one's reader
 in the first row, and its rows start once the count just right of that reader has drained back to 0, which
-takes 12 rows in which nothing wakes. One table of 3990 repeated rows and 4564 columns gives all four bits of
-the product of two 2-bit numbers: all 16 products are right in the specification's algorithm, and Chromium
-158 places every cell of all 16 tables where the specification does.
+takes 12 rows in which nothing wakes. For a product, each bit is its algebraic normal form, an XOR of ANDs of
+input bits, with a variable taken out of several ANDs wherever that is shorter:
+
+| Product, in one table | Columns | Repeated rows |
+|---|---|---|
+| two 2-bit numbers, 4 bits | 1250 | 1047 |
+| two 3-bit numbers, 6 bits | 10149 | 8472 |
+
+All 16 and all 64 products are right in the specification's algorithm, and Chromium 158 places every cell of
+all 80 tables where the specification does. TODO-CHROMIUM3
 
 ### Which three cells work?
 
@@ -257,8 +265,20 @@ Those rows have a TC⁰ upper bound. Whether TC⁰ differs from NC¹ remains ope
 
 ### How far can a fixed row go?
 
-With idle columns allowed, `0 2 6` reaches NC¹. The [upper bound](research/fixed_rows.md#why-these-are-upper-bounds)
-shows that no fixed row can go further.
+No fixed row gets past NC¹, whatever its cells ([`research/ceiling.py`](research/ceiling.py)). Fix a column
+and let *F*<sub>*t*</sub> be its count in row *t*. Count the first row's cells to its left that have woken
+by row *t*, less *L* for every row, where *L* is the number of the repeated row's cells of rowspan 0: a walk
+that the input moves directly. Let *R*<sub>*t*</sub> be the walk less its lowest value so far, the walk
+reflected at 0. Adding the chain up row by row, the columns that sleep and come back cancel except for the
+last few rows, and *F*<sub>*t*</sub> − *R*<sub>*t*</sub> stays between two bounds that depend only on the
+repeated row. So the count is a walk that only counts, plus a finite automaton. In each row the automaton
+reads how far the walk's lowest value fell and *R*<sub>*t*</sub> capped at a constant, and both are
+thresholds of sums of input bits; a balanced tree multiplies its steps in logarithmic depth. So every cell's
+column, and with it every output, is in nonuniform NC¹: with `0 2 6`, one fixed row computes exactly NC¹, and
+it can't reach L/poly unless NC¹ = L/poly. A row whose automaton holds no nonsolvable group computes only TC⁰,
+because the word problem of such a monoid is in ACC⁰ (Barrington and Thérien). `ceiling.py` checks every step
+against the specification's algorithm on 1200 random tables with random fixed rows, 0 and 999 among the
+rowspans. The argument needs every colspan to be 1 and the table to be one row group.
 
 ### What if every column has to be covered?
 
@@ -339,7 +359,8 @@ python research/product_scan.py 2 3 4   # multipliers for 2, 3 and 4 bits, every
 python research/multiply.py             # the two-bit special case
 python research/fixed_row.py            # parity and inner product mod 2 with one fixed row of 3 cells
 python research/stretch_groups.py       # which permutations of states stretches can make; --search too
-python research/barrington.py           # every formula, and a 2-bit product, with one fixed row; --search
+python research/barrington.py           # every formula, and a 2-bit product, with one fixed row; --product 3, --search
+python research/ceiling.py --growth     # and no fixed row gets past NC¹
 python research/row_groups.py           # all 90 three-cell rows and the five-cell construction
 python research/covered.py 3 1011 > counter.html   # modulo 3, with no idle columns
 python tools/picture.py 11 6 4          # docs/example.png

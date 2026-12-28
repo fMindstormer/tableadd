@@ -1,4 +1,4 @@
-"""Every formula with one fixed repeated row: python research/barrington.py [--search]
+"""Every formula with one fixed repeated row: python research/barrington.py [--product n [processes]] [--search]
 
 Every repeated row is the same three cells, whatever the formula and however long the table:
 
@@ -28,37 +28,50 @@ They are mutually unordered, and stretches of rows permute them. These three, fo
     14 rows  01210121111111   (X0 X2 X3)
 
 generate every permutation of the five: the stretches make the whole symmetric group S5. Its subgroup A5 is
-not solvable, so Barrington's theorem applies. A formula of depth d (counting ANDs and ORs) becomes a program
-of at most 4^d instructions, each "if x then g, else nothing" with g a 3-cycle of the five states:
+not solvable, so Barrington's theorem applies. A program is a list of instructions "if x then g, else
+nothing", g a permutation of the five states, and constants, and its product is the formula's target if the
+formula holds and the identity if not:
 
     x            one instruction;
-    NOT f        f's program for g^-1, then g;
-    f AND f'     with g = [h1, h2] for 3-cycles h1, h2 (every 3-cycle is one), the programs of f for h1, f' for
+    NOT f        f's program for g^-1, then the constant g;
+    f AND f'     with g = [h1, h2] (every even permutation is a commutator), the programs of f for h1, f' for
                  h2, f for h1^-1 and f' for h2^-1: if either is false, the four cancel;
-    f OR f'      NOT (NOT f AND NOT f').
+    f OR f'      NOT (NOT f AND NOT f');
+    f XOR f'     for g with g g = 1: f's program for g, then f''s.
 
-An instruction is two stretches of the same length, a if x = 1 and b if x = 0, such that a then b^-1 makes g,
-followed by a stretch that makes b^-1 whatever the input. Neighbouring constant stretches merge into the
-shortest one that makes their product. With stretches of up to 30 rows, every 3-cycle has such a pair, of 15
-to 24 rows, and every permutation a constant stretch, of at most 53 rows. As in research/fixed_row.py, each
-row's e is written into the first row: constants as cells of rowspan s, x as a cell of rowspan s if x = 1 and
-0 if x = 0 (or the other way round, for an e that falls when x rises).
+A formula of depth d becomes at most 4^d instructions, and XOR only adds. Each node's target is chosen by
+cycle type, counting an instruction as the shortest pair of its type: 15 rows for a 3-cycle, 16 for a
+transposition, 19 to 24 for the rest.
 
-Six rows with e = 2 2 1 1 1 2 bring the chain to X0, whose count is 3. The program's product is a 3-cycle that
-moves X0 to a state with count 2 if the formula holds, and the identity if it doesn't. In the last row the
-reader's own column is free at last and gets the cell of rank F: the rowspan-6 cell if the count is 2, none if
-it is 3. The run lays every table out with the forming algorithm and reads the answer off for every input.
+An instruction is two stretches of the same length, a if x = 1 and b if x = 0. The constants move to the end
+of the program (an instruction "if x then g" after constants that make A is "if x then A g A^-1" before them),
+neighbouring instructions on the same variable merge, and a shortest path over the 120 permutations Q that the
+stretches so far make, whatever the input, picks the pairs: after Q, a pair carries out "if x then t" when a
+then b^-1 is Q^-1 t Q, and leaves Q b. Constant stretches may go in between, but none of these tables needs
+one. With stretches of up to 30 rows, 108 of the 119 permutations other than the identity have a pair, of 15
+to 30 rows, at least one of every cycle type, and every permutation has a constant stretch, of at most 53 rows.
+As in research/fixed_row.py, each row's e is written into the first row: constants as cells of rowspan s, x as
+a cell of rowspan s if x = 1 and 0 if x = 0 (or the other way round, for an e that falls when x rises).
 
-So a formula of depth d takes at most 77 * 4^d + 6 repeated rows (24 for an instruction's pair, 53 for the
-constant after it), and about as many columns. Every function in NC1, every bit of the product of two n-bit
-numbers among them, has formulas of depth O(log n), so tables of size polynomial in n compute it, all with
-this one repeated row.
+Six rows with e = 2 2 1 1 1 2 bring the chain to X0, whose count is 3. The stretches after them move X0 to a
+state with count 2 if the formula holds, and keep it there if it doesn't. In the last row the reader's own
+column is free at last and gets the cell of rank F: the rowspan-6 cell if the count is 2, none if it is 3. The
+run lays every table out with the forming algorithm and reads the answer off for every input.
+
+So a formula of depth d takes at most 83 * 4^d + 59 repeated rows (the 6, then for each instruction at worst a
+constant of 53 rows to a Q where it has a pair of at most 30, and one more constant at the end), and about as
+many columns; these tables take about 21 rows an instruction. Every function in NC1, every bit of the product
+of two n-bit numbers among them, has formulas of depth O(log n), so tables of size polynomial in n compute it,
+all with this one repeated row. And nothing more: research/ceiling.py shows that no fixed row gets past NC1.
 
 Several outputs can share one table (Outputs). Each formula's cells come after the previous one's reader in
 the first row, and its rows start once the count just right of that reader has drained to 0 for every input:
 in rows where no column wakes, every row with a free column loses one for good and asleep columns wake within
-five rows. Here that takes 12 rows. The run builds the four bits of the product of two 2-bit numbers this way,
-in one table, and checks all 16 products.
+five rows. Here that takes 12 rows. product_bits writes each bit of a product as its algebraic normal form, an
+XOR of ANDs of input bits, with a variable taken out of several ANDs wherever that is shorter. The run builds
+the four bits of the product of two 2-bit numbers this way, in one table, and checks all 16 products.
+--product 3 [processes] does the same for the six bits of the product of two 3-bit numbers, and checks all 64
+(about 8 minutes on 5 processes).
 
 --search (about 6 hours of CPU; an hour and a half on 10 cores): which other rows of 3 cells do the same. For
 every row of 999 and two different rowspans from 2 to 7, in any order: every cycle of 5 or more states under
@@ -76,8 +89,9 @@ more than 100000 joint states open.)
 """
 import heapq
 import sys
-from itertools import combinations, product
-from multiprocessing import Pool
+import time
+from itertools import combinations, permutations, product
+from multiprocessing import Pool, get_context
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -89,6 +103,7 @@ from stretch_groups import EMAX, H, chain, le, live  # noqa: E402
 PROGRAM = [H, 2, 6]
 X = tuple(tuple(3 if j == i else 2 for j in range(6)) for i in (0, 1, 2, 4, 5))
 ID = tuple(range(5))
+PERMS = list(permutations(range(5)))
 
 
 # --- permutations of states ---------------------------------------------------------------------------------
@@ -311,6 +326,9 @@ class Outputs(fixed_row.Table):
 
 
 class Compiler:
+    """Formulas to stretches. A program is a list of instructions ('x', name, g), "if name then g", and constants
+    ('c', g); its product is the formula's target if the formula holds and the identity if not."""
+
     def __init__(self, Lmax=30):
         self.byL = stretches(PROGRAM, X, Lmax)
         edges = [(p, w) for d in self.byL.values() for p, w in d.items()]
@@ -324,60 +342,160 @@ class Compiler:
                 if r not in self.const or len(cand) < len(self.const[r]):
                     self.const[r] = cand
                     heapq.heappush(heap, (len(cand), r))
-        self.C3 = sorted(p for p in self.const if cycle_type(p) == (3,))
-        self.leaf = {}
-        for g in self.C3:
-            for L in sorted(self.byL):
-                d = self.byL[L]
-                pairs = [(a, b) for a in d for b in d if comp(a, inv(b)) == g]
-                if pairs:
-                    a, b = min(pairs, key=lambda ab: len(self.const[inv(ab[1])]))
-                    self.leaf[g] = (d[a], d[b], inv(b))
-                    break
-        cost = {g: len(w1) + len(self.const[tail]) for g, (w1, _, tail) in self.leaf.items()}
-        self.split = {g: min(((h1, h2) for h1 in self.C3 for h2 in self.C3
-                              if comp(comp(comp(h1, h2), inv(h1)), inv(h2)) == g),
-                             key=lambda h: cost[h[0]] + cost[h[1]] + cost[inv(h[0])] + cost[inv(h[1])])
-                      for g in self.C3}
+        self.pairs = {}         # g: {b: (word of a, word of b)}, a and b the same length and a then b^-1 = g
+        for L in sorted(self.byL):
+            d = self.byL[L]
+            for a, b in product(d, d):
+                if a != b:
+                    self.pairs.setdefault(comp(a, inv(b)), {}).setdefault(b, (d[a], d[b]))
+        self.leaf = {}          # cycle type: the shortest pair for a permutation of that type
+        for g, d in self.pairs.items():
+            n = min(len(wa) for wa, _ in d.values())
+            self.leaf[cycle_type(g)] = min(self.leaf.get(cycle_type(g), n), n)
+        self.comm = {}          # g: {(type of h1, type of h2): (h1, h2)} with [h1, h2] = g
+        for h1, h2 in product(PERMS, PERMS):
+            g = comp(comp(comp(h1, h2), inv(h1)), inv(h2))
+            if g != ID:
+                self.comm.setdefault(g, {}).setdefault((cycle_type(h1), cycle_type(h2)), (h1, h2))
+        self.splits = {}        # cycle type: the pairs of types whose commutators have it (the same for all g)
+        for g, d in self.comm.items():
+            self.splits.setdefault(cycle_type(g), set()).update(d)
         self.start = prefix(PROGRAM, X[0])
-        self.tops = [g for g in self.C3 if X[g[0]][0] == 2]      # 3-cycles taking X0 to a count of 2
 
-    def program(self, f, g):
-        """[('x', name, w1, w0) or ('c', permutation)]: product g if f holds, the identity if not."""
-        if f[0] == 'x':
-            w1, w0, tail = self.leaf[g]
-            return [('x', f[1], w1, w0), ('c', tail)]
-        if f[0] == 'not':
-            return self.program(f[1], inv(g)) + [('c', g)]
-        if f[0] == 'and':
-            h1, h2 = self.split[g]
-            return (self.program(f[1], h1) + self.program(f[2], h2) + self.program(f[1], inv(h1)) +
-                    self.program(f[2], inv(h2)))
-        if f[0] == 'or':
-            return self.program(('not', ('and', ('not', f[1]), ('not', f[2]))), g)
-        raise ValueError(f[0])
+    def cost(self, f, memo):
+        """{cycle type: (rows, how)}: about how many rows f's program takes for a target of each type, counting
+        each instruction as the shortest pair of its type."""
+        if f in memo:
+            return memo[f]
+        op = f[0]
+        if op == 'x':
+            out = {t: (n, None) for t, n in self.leaf.items()}
+        elif op == 'not':
+            out = self.cost(f[1], memo)
+        elif op == 'or':
+            out = self.cost(('and', ('not', f[1]), ('not', f[2])), memo)
+        else:
+            c1, c2 = self.cost(f[1], memo), self.cost(f[2], memo)
+            out = {}
+            if op == 'xor':                                     # only for g with g g = 1
+                for t in ((2,), (2, 2)):
+                    if t in c1 and t in c2:
+                        out[t] = (c1[t][0] + c2[t][0], None)
+            elif op == 'and':                                   # only for g a commutator, so even
+                for t, splits in self.splits.items():
+                    ok = [s for s in splits if s[0] in c1 and s[1] in c2]
+                    if ok:
+                        s = min(ok, key=lambda s: c1[s[0]][0] + c2[s[1]][0])
+                        out[t] = (2 * (c1[s[0]][0] + c2[s[1]][0]), s)
+            else:
+                raise ValueError(op)
+        memo[f] = out
+        return out
+
+    def program(self, f, g, memo, out):
+        op = f[0]
+        if op == 'x':
+            out.append(('x', f[1], g))
+        elif op == 'not':                                       # f for g^-1, then g
+            self.program(f[1], inv(g), memo, out)
+            out.append(('c', g))
+        elif op == 'or':
+            self.program(('not', ('and', ('not', f[1]), ('not', f[2]))), g, memo, out)
+        elif op == 'xor':                                       # f for g, then f' for g
+            self.program(f[1], g, memo, out)
+            self.program(f[2], g, memo, out)
+        else:                                                   # f for h1, f' for h2, f for h1^-1, f' for h2^-1
+            h1, h2 = self.comm[g][self.cost(f, memo)[cycle_type(g)][1]]
+            for sub, h in ((f[1], h1), (f[2], h2), (f[1], inv(h1)), (f[2], inv(h2))):
+                self.program(sub, h, memo, out)
+        return out
 
     def best(self, f):
-        """The shortest of the programs for f, one for each 3-cycle the output can be."""
-        return min((self.parts(f, g) for g in self.tops), key=lambda ps: sum(len(next(iter(w.values())))
-                                                                              for _, w in ps))
+        """The stretches for f: parts for fixed_row.Table."""
+        memo = {}
+        c = self.cost(f, memo)
+        t = min(c, key=lambda t: c[t][0])
+        top = next(g for g in PERMS if cycle_type(g) == t and g[0] != 0)     # moves X0 to a count of 2
+        return self.realize(self.program(f, top, memo, []))
 
     def table(self, f, never=0):
         return FormulaTable(self.start, self.best(f), never)
 
-    def parts(self, f, top):
-        parts, acc = [], ID
-        for item in self.program(f, top) + [('c', ID)]:
+    def realize(self, program):
+        """Move every constant to the end: an instruction "if x then g" after constants making A is "if x then
+        A g A^-1" before them. Merge neighbouring instructions on the same variable. Then carry out each
+        instruction "if x then t" with a pair: stretches a if x = 1 and b if x = 0, of the same length, after
+        stretches that make Q whatever the input. The pair has to make a then b^-1 = Q^-1 t Q, and leaves Q b.
+        The shortest stretches, over all 120 Q and with constant stretches wherever they help, by Dijkstra's
+        layers: dist[Q] is the fewest rows that end with Q."""
+        A, steps = ID, []
+        for item in program:
             if item[0] == 'c':
-                acc = comp(acc, item[1])
+                A = comp(A, item[1])
                 continue
-            if acc != ID:
-                parts.append(((), {(): self.const[acc]}))
-                acc = ID
-            parts.append(((item[1],), {(1,): item[2], (0,): item[3]}))
-        if acc != ID:
-            parts.append(((), {(): self.const[acc]}))
-        return parts
+            t = comp(comp(A, item[2]), inv(A))
+            if steps and steps[-1][0] == item[1]:
+                t = comp(steps.pop()[1], t)
+            if t != ID:
+                steps.append((item[1], t))
+        n = {p: len(w) for p, w in self.const.items()}
+        dist, back = dict(n), []
+        for name, t in steps:
+            via, came = {}, {}
+            for Q, d in dist.items():
+                for b, (wa, _) in self.pairs.get(comp(comp(inv(Q), t), Q), {}).items():
+                    Q2 = comp(Q, b)
+                    if d + len(wa) < via.get(Q2, float("inf")):
+                        via[Q2], came[Q2] = d + len(wa), (Q, b)
+            dist, prev = {}, {}
+            for R in PERMS:
+                Q2 = min(via, key=lambda Q2: via[Q2] + n[comp(inv(Q2), R)])
+                dist[R], prev[R] = via[Q2] + n[comp(inv(Q2), R)], Q2
+            back.append((came, prev))
+        # in the end the stretches make t^f A^-1 R; R must keep X0 where it is
+        R = min((R for R in PERMS if comp(inv(A), R)[0] == 0), key=dist.get)
+        parts = []
+        for (name, t), (came, prev) in zip(reversed(steps), reversed(back)):
+            Q2 = prev[R]
+            if comp(inv(Q2), R) != ID:
+                parts.append(((), {(): self.const[comp(inv(Q2), R)]}))
+            Q, b = came[Q2]
+            wa, wb = self.pairs[comp(comp(inv(Q), t), Q)][b]
+            parts.append(((name,), {(1,): wa, (0,): wb}))
+            R = Q
+        if R != ID:
+            parts.append(((), {(): self.const[R]}))
+        return parts[::-1]
+
+    def polynomial(self, monomials):
+        """A formula for the XOR of the ANDs of these sets of variables (the empty set is 1): the cheapest found by
+        taking a variable out of several of them, again and again, or not."""
+        costs, memo = {}, {}
+
+        def size(f):
+            return min(r for r, _ in self.cost(f, costs).values())
+
+        def best(S):
+            if S not in memo:
+                ms = sorted(S - {frozenset()}, key=sorted)
+                if len(ms) == 1:
+                    f = balanced('and', [('x', v) for v in sorted(ms[0])])
+                else:
+                    cands = [('xor', best(frozenset(ms[:1])), best(frozenset(ms[1:])))]
+                    for v in sorted(set().union(*ms)):
+                        inner = frozenset(m - {v} for m in ms if v in m)
+                        rest = frozenset(m for m in ms if v not in m)
+                        if len(inner) > 1:
+                            g = ('and', ('x', v), best(inner))
+                            cands.append(('xor', g, best(rest)) if rest else g)
+                    f = min(cands, key=size)
+                memo[S] = ('not', f) if frozenset() in S else f
+            return memo[S]
+        return best(frozenset(map(frozenset, monomials)))
+
+
+def balanced(op, fs):
+    return fs[0] if len(fs) == 1 else (op, balanced(op, fs[:len(fs) // 2]), balanced(op, fs[len(fs) // 2:]))
 
 
 def value(f, v):
@@ -386,33 +504,39 @@ def value(f, v):
     if f[0] == 'not':
         return 1 - value(f[1], v)
     a, b = value(f[1], v), value(f[2], v)
-    return a & b if f[0] == 'and' else a | b
+    return {'and': a & b, 'or': a | b, 'xor': a ^ b}[f[0]]
+
+
+def anf(fn, names):
+    """The algebraic normal form of fn (a function of a dict of bits): the sets of variables whose ANDs XOR to
+    it."""
+    c = [fn({nm: m >> i & 1 for i, nm in enumerate(names)}) for m in range(1 << len(names))]
+    for i in range(len(names)):
+        for m in range(1 << len(names)):
+            if m >> i & 1:
+                c[m] ^= c[m ^ 1 << i]
+    return [{nm for i, nm in enumerate(names) if m >> i & 1} for m in range(1 << len(names)) if c[m]]
+
+
+def number(v, x, n):
+    return sum(v[f"{x}{i}"] << i for i in range(n))
+
+
+def product_bits(cp, n):
+    """Formulas for the 2n bits of a * b, lowest first, with a = a0 + 2 a1 + ... and b = b0 + 2 b1 + ...: each
+    bit's algebraic normal form, factored."""
+    names = [f"a{i}" for i in range(n)] + [f"b{i}" for i in range(n)]
+    return [cp.polynomial(anf(lambda v: number(v, "a", n) * number(v, "b", n) >> k & 1, names))
+            for k in range(2 * n)]
 
 
 def x(i):
     return ('x', f"x{i}")
 
 
-def AND(*fs):
-    out = fs[0]
-    for f in fs[1:]:
-        out = ('and', out, f)
-    return out
-
-
-def XOR(f, g):
-    return ('or', ('and', f, ('not', g)), ('and', ('not', f), g))
-
-
-A0, A1, B0, B1 = ('x', 'a0'), ('x', 'a1'), ('x', 'b0'), ('x', 'b1')
-PRODUCT = [AND(A0, B0),                            # the bits of (2 a1 + a0)(2 b1 + b0), lowest first
-           XOR(AND(A1, B0), AND(A0, B1)),
-           AND(AND(A1, B1), ('not', AND(A0, B0))),
-           AND(AND(A1, B1), AND(A0, B0))]
-
 FORMULAS = {
     "x0 AND x1": ('and', x(0), x(1)),
-    "x0 XOR x1": ('or', ('and', x(0), ('not', x(1))), ('and', ('not', x(0)), x(1))),
+    "x0 XOR x1": ('xor', x(0), x(1)),
     "(x0 AND x1) OR (x2 AND NOT x3)": ('or', ('and', x(0), x(1)), ('and', x(2), ('not', x(3)))),
     "majority of x0, x1, x2": ('or', ('or', ('and', x(0), x(1)), ('and', x(1), x(2))), ('and', x(0), x(2))),
 }
@@ -484,9 +608,35 @@ def search():
           f"{sorted({b for b in found.values() if b < 60})}")
 
 
+def _check(v):
+    a, b = number(v, "a", _T.n), number(v, "b", _T.n)
+    return _T.read(v) == [(a * b >> i) & 1 for i in range(2 * _T.n)]
+
+
+def multiplier(cp, n, processes=1):
+    """The 2n bits of the product of two n-bit numbers in one table, checked for every pair of numbers."""
+    global _T
+    t0 = time.time()
+    _T = Outputs(cp, product_bits(cp, n))
+    _T.n = n
+    values = _T.inputs()
+    if processes > 1:
+        with get_context("fork").Pool(processes) as pool:
+            right = pool.map(_check, values)
+    else:
+        right = [_check(v) for v in values]
+    print(f"the {2 * n} bits of the product of two {n}-bit numbers, in one table: {len(values)} products, "
+          f"{len(values) - sum(right)} wrong; {_T.width()} columns ({len(_T.spares)} spare), {_T.R} repeated rows "
+          f"(blocks of {[R - base for base, _, R in _T.blocks]}, drains of {_T.drains}); {time.time() - t0:.0f} s",
+          flush=True)
+
+
 if __name__ == "__main__":
     if sys.argv[1:2] == ["--search"]:
         search()
+        sys.exit()
+    if sys.argv[1:2] == ["--product"]:
+        multiplier(Compiler(), int(sys.argv[2]), int(sys.argv[3]) if len(sys.argv) > 3 else 8)
         sys.exit()
     names = [f"X{i}" for i in range(5)]
     _, step = chain(PROGRAM)
@@ -518,11 +668,4 @@ if __name__ == "__main__":
         wrong = sum(t.read(v) != value(f, v) for v in t.inputs())
         print(f"{name}: {len(t.inputs())} inputs, {wrong} wrong; {t.width()} columns ({len(t.spares)} spare), "
               f"{t.R} repeated rows", flush=True)
-    T = Outputs(cp, PRODUCT)
-    wrong = 0
-    for v in T.inputs():
-        a, b = v["a0"] + 2 * v["a1"], v["b0"] + 2 * v["b1"]
-        wrong += T.read(v) != [(a * b >> i) & 1 for i in range(4)]
-    print(f"the 4 bits of the product of two 2-bit numbers, in one table: {len(T.inputs())} products, "
-          f"{wrong} wrong; {T.width()} columns ({len(T.spares)} spare), {T.R} repeated rows "
-          f"(drains of {T.drains})", flush=True)
+    multiplier(cp, 2)
